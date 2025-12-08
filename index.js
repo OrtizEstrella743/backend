@@ -348,7 +348,10 @@ app.post('/loginUser', [
       }
 
       const verificationCode = generateVerificationCode();
+
+      console.log('CÓDIGO DE VERIFICACIÓN:', verificationCode);
       
+      /* //
       try {
           await transporter.sendMail({
               from: `"Sistema de Verificación" <${EMAIL_CONFIG.auth.user}>`,
@@ -363,6 +366,7 @@ app.post('/loginUser', [
               error: 'Error al enviar el código'
           });
       }
+          */
 
       const token = jwt.sign(
           {
