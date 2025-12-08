@@ -325,6 +325,7 @@ app.post('/loginUser', [
   const { email, password } = req.body;
 
   try {
+      // 1. Buscar usuario
       const encryptedEmail = encryptData(email.toLowerCase().trim());
       const [users] = await pool.query(
           'SELECT id_user, nombre, correo, contraseña, rol FROM usuarios WHERE correo = ?', 
@@ -339,6 +340,8 @@ app.post('/loginUser', [
       }
 
       const user = users[0];
+
+      // 2. Validar contraseña
       const validPassword = await bcrypt.compare(password, user.contraseña);
       if (!validPassword) {
           return res.status(401).json({
@@ -347,46 +350,32 @@ app.post('/loginUser', [
           });
       }
 
-      const verificationCode = generateVerificationCode();
-
-      console.log('CÓDIGO DE VERIFICACIÓN:', verificationCode);
-      
-      /* //
-      try {
-          await transporter.sendMail({
-              from: `"Sistema de Verificación" <${EMAIL_CONFIG.auth.user}>`,
-              to: email,
-              subject: "Tu Código de Verificación",
-              html: `<p>Tu código es: <strong>${verificationCode}</strong></p>`
-          });
-      } catch (emailError) {
-          console.error('Error al enviar correo:', emailError);
-          return res.status(500).json({
-              success: false,
-              error: 'Error al enviar el código'
-          });
-      }
-          */
-
+      // 3. Generar Token de Acceso (Directo, 24 horas)
       const token = jwt.sign(
           {
               userId: user.id_user,
               email: email,
-              role: user.rol,
-              verificationCode: verificationCode
+              role: user.rol
           },
           JWT_SECRET,
-          { expiresIn: '15m' }
+          { expiresIn: '24h' }
       );
 
-      // Guardar en sesión también por si se usa en web
+      // 4. Guardar sesión
       req.session.userId = user.id_user;
       req.session.email = email;
 
+      // 5. Responder con éxito y datos del usuario (Igual que hacía verifyCode antes)
       res.json({
           success: true,
-          message: 'Código enviado',
-          token: token
+          message: 'Inicio de sesión exitoso',
+          token: token,
+          user: {
+              id: user.id_user,
+              name: user.nombre,
+              email: email,
+              role: user.rol
+          }
       });
 
   } catch (error) {
@@ -398,7 +387,6 @@ app.post('/loginUser', [
   }
 });
 
-// Verificación de Código
 // Verificación de Código
 app.post('/verifyCode', [
   body('code').notEmpty().isLength({ min: 6, max: 6 }).isNumeric()
