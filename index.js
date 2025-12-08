@@ -233,62 +233,6 @@ const sendVerificationCode = async (email, code) => {
   }
 };
 
-// Rutas Estáticas
-app.use(express.static(path.join(__dirname, 'public')));
-app.use('/CSS', express.static(path.join(__dirname, 'CSS')));
-app.use('/JS', express.static(path.join(__dirname, 'JS')));
-app.use('/assets', express.static(path.join(__dirname, 'assets')));
-app.use('/HTML', express.static(path.join(__dirname, 'HTML')));
-
-// ======================
-// Rutas de Vistas (HTML)
-// ======================
-app.get(['/', '/index.html'], (req, res) => {
-  res.sendFile(path.join(__dirname, 'HTML', 'index.html'));
-});
-
-app.get('/login.html', (req, res) => {
-  res.sendFile(path.join(__dirname, 'HTML', 'login.html'));
-});
-
-app.get('/register.html', (req, res) => {
-  res.sendFile(path.join(__dirname, 'HTML', 'register.html'));
-});
-
-app.get('/verify.html', (req, res) => {
-  res.sendFile(path.join(__dirname, 'HTML', 'verify.html'));
-});
-
-app.get('/settings.html', (req, res) => {
-  res.sendFile(path.join(__dirname, 'HTML', 'settings.html'));
-});
-
-app.get('/reglibro.html', (req, res) => {
-  res.sendFile(path.join(__dirname, 'HTML', 'reglibro.html'));
-});
-
-app.get('/catalogo.html', (req, res) => {
-  res.sendFile(path.join(__dirname, 'HTML', 'catalogo.html'));
-});
-
-app.get('/admin.html', (req, res) => {
-  res.sendFile(path.join(__dirname, 'HTML', 'admin.html'));
-});
-
-// CORREGIDO: Agregada la barra '/' al inicio
-app.get('/privacidad.html', (req, res) => {
-  res.sendFile(path.join(__dirname, 'HTML', 'privacidad.html'));
-});
-
-app.get('/recovery.html', (req, res) => {
-  res.sendFile(path.join(__dirname, 'HTML', 'recovery.html'));
-});
-
-app.get('/reset-password.html', (req, res) => {
-  res.sendFile(path.join(__dirname, 'HTML', 'reset-password.html'));
-});
-
-
 // ======================
 // Endpoints de API
 // ======================
