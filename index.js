@@ -399,6 +399,7 @@ app.post('/loginUser', [
 });
 
 // Verificación de Código
+// Verificación de Código
 app.post('/verifyCode', [
   body('code').notEmpty().isLength({ min: 6, max: 6 }).isNumeric()
 ], async (req, res) => {
@@ -417,12 +418,27 @@ app.post('/verifyCode', [
   try {
       const decoded = jwt.verify(token, JWT_SECRET);
       
-      if (code !== decoded.verificationCode) {
+      // ==========================================
+      // 🕵️ DEBUGGING: MIRA ESTO EN LOS LOGS DE RENDER
+      // ==========================================
+      console.log('--- INTENTO DE VERIFICACIÓN ---');
+      console.log('1. Código Recibido (App):', code, '| Tipo:', typeof code);
+      console.log('2. Código Esperado (Token):', decoded.verificationCode, '| Tipo:', typeof decoded.verificationCode);
+
+      // Conversión forzada a String y limpieza de espacios para evitar errores de tipo
+      const codigoRecibido = String(code).trim();
+      const codigoEsperado = String(decoded.verificationCode).trim();
+
+      if (codigoRecibido !== codigoEsperado) {
+          console.log('❌ FALLO: Los códigos no coinciden.');
           return res.status(401).json({ 
               success: false,
               error: 'Código de verificación incorrecto' 
           });
       }
+      
+      console.log('✅ ÉXITO: Los códigos coinciden.');
+      // ==========================================
 
       const accessToken = jwt.sign(
           {
