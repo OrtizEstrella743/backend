@@ -10,18 +10,16 @@ const jwt = require('jsonwebtoken');
 const nodemailer = require('nodemailer');
 const speakeasy = require('speakeasy');
 const qrcode = require('qrcode');
-const https = require('https');
+const https = require('https'); // Se mantiene el require aunque no se use abajo, por si acaso
 const fs = require('fs');
 const CryptoJS = require('crypto-js');
 const multer = require('multer');
+
+// Constantes de Google Books
 const GOOGLE_BOOKS_API_KEY = 'AIzaSyC76ywMwwj50T92Uui9msFOZrpvVN4z7OA';
 const GOOGLE_BOOKS_URL = 'https://www.googleapis.com/books/v1/volumes';
 
-
-
-
 const app = express();
-
 
 // ======================
 // Configuración de Multer para uploads
@@ -47,6 +45,7 @@ const upload = multer({
     cb(new Error('Solo imágenes (JPEG, JPG, PNG)'));
   }
 }).single('imagen');
+
 // Crear la carpeta uploads si no existe
 if (!fs.existsSync('uploads')) {
   fs.mkdirSync('uploads');
@@ -58,15 +57,34 @@ if (!fs.existsSync('uploads')) {
 const ENCRYPTION_KEY = "default-secret-key-32-bytes-1234567890";
 const JWT_SECRET = "06177160876567451054943720268410";
 const SESSION_SECRET = "secreto-de-sesion-32-caracteres-seguro";
+const PORT = 3000;
+
 const DB_CONFIG = {
-  host: "localhost",
-  user: "root",
-  password: "",
+  host: "gateway01.us-east-1.prod.aws.tidbcloud.com",
+  user: "4BXX6Z9umw6LCHz.root",
+  password: "7wnLhwSOm63pE53f",
   database: "pro_bi",
   waitForConnections: true,
   connectionLimit: 10,
-  queueLimit: 0
+  queueLimit: 0,
+
+  ssl: {
+    minVersion: 'TLSv1.2',
+    rejectUnauthorized: true,
+  },
+  
+  // Para mayor compatibilidad con mysql2
+  enableKeepAlive: true,
+  keepAliveInitialDelay: 0,
+  
+  // Configuración de zona horaria
+  timezone: 'Z',
+  dateStrings: true,
+  
+  // Configuración de charset
+  charset: 'utf8mb4'
 };
+
 const EMAIL_CONFIG = {
   service: "gmail",
   auth: {
@@ -75,7 +93,9 @@ const EMAIL_CONFIG = {
   }
 };
 
-// Funciones 
+// ======================
+// Funciones Auxiliares
+// ======================
 const encryptData = (data) => {
   if (!data) return null;
   try {
@@ -109,11 +129,27 @@ const decryptData = (ciphertext) => {
 
 const generateVerificationCode = () => Math.floor(100000 + Math.random() * 900000).toString();
 
-
-// Middlewares
+// ======================
+// Middlewares Globales
+// ======================
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+
+// --- CONFIGURACIÓN DE SESIÓN (AGREGADA) ---
+// Es vital para req.session en login y settings
+app.use(session({
+  secret: SESSION_SECRET,
+  resave: false,
+  saveUninitialized: false,
+  cookie: {
+    secure: false, // false IMPORTANTE porque estamos en HTTP
+    httpOnly: true,
+    maxAge: 24 * 60 * 60 * 1000 // 24 horas
+  }
+}));
+
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+
 // Middleware de autenticación JWT
 const authenticateJWT = (req, res, next) => {
   const authHeader = req.headers.authorization;
@@ -134,32 +170,22 @@ const authenticateJWT = (req, res, next) => {
   }
 };
 
-// Configuración CORS para HTTPS
+// Configuración CORS para HTTP y tu IP
 app.use(cors({
   origin: [
-    "https://localhost:3000", 
-    "https://localhost", 
-    "http://localhost:3000", 
-    "http://localhost",
-    "https://10.0.2.2:3000",   
-    "http://10.0.2.2:3000",     
-    "exp://192.168.1.*:19000",  
+    "http://localhost:3000",       // Backend local / Web React
+    "http://localhost:8081",       // Frontend React Native (Metro Bundler en PC)
+    "http://192.168.1.75:8081",    // Frontend React Native (Metro Bundler vía IP)
+    "http://192.168.1.75:3000",    // Peticiones directas a la IP del backend
+    "http://10.0.2.2:3000",        // Emulador de Android
+    "exp://192.168.1.*:19000",     // Expo
     "exp://192.168.1.*:19001",
-    "exp://192.168.1.*:8081",
-    "https://192.168.1.82:3000",
-    "http://192.168.1.82:3000",
-    "https://192.168.1.82",
-    "http://192.168.1.82"
-  ],
+    "exp://192.168.1.*:8081"
+   ],
   credentials: true,
   methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
   allowedHeaders: ["Content-Type", "Authorization", "Accept", "X-Requested-With", "Cookie", "Set-Cookie"]
 }));
-app.options(/.*/, (req, res) => {
-    // Es buena práctica usar un código de estado 200 (OK) o 204 (No Content)
-    // para las solicitudes OPTIONS (preflight de CORS).
-    res.sendStatus(200); 
-});
 
 // Seguridad con Helmet
 app.use(helmet({
@@ -214,7 +240,9 @@ app.use('/JS', express.static(path.join(__dirname, 'JS')));
 app.use('/assets', express.static(path.join(__dirname, 'assets')));
 app.use('/HTML', express.static(path.join(__dirname, 'HTML')));
 
-// Rutas de Vistas
+// ======================
+// Rutas de Vistas (HTML)
+// ======================
 app.get(['/', '/index.html'], (req, res) => {
   res.sendFile(path.join(__dirname, 'HTML', 'index.html'));
 });
@@ -247,7 +275,8 @@ app.get('/admin.html', (req, res) => {
   res.sendFile(path.join(__dirname, 'HTML', 'admin.html'));
 });
 
-app.get('privacidad.html', (req, res) => {
+// CORREGIDO: Agregada la barra '/' al inicio
+app.get('/privacidad.html', (req, res) => {
   res.sendFile(path.join(__dirname, 'HTML', 'privacidad.html'));
 });
 
@@ -260,41 +289,31 @@ app.get('/reset-password.html', (req, res) => {
 });
 
 
+// ======================
+// Endpoints de API
+// ======================
+
 // Registro de Usuario
 app.post('/registerUser', [
   body('username').trim().notEmpty().withMessage('Nombre de usuario requerido'),
   body('email').isEmail().normalizeEmail().withMessage('Email inválido'),
   body('password').custom((value) => {
-    // Validación del lado del servidor para coincidir con el frontend
-    if (value.length < 8) {
-      throw new Error('La contraseña debe tener al menos 8 caracteres');
-    }
-    if (!/[A-Z]/.test(value)) {
-      throw new Error('La contraseña debe contener al menos una letra mayúscula');
-    }
-    if (!/[a-z]/.test(value)) {
-      throw new Error('La contraseña debe contener al menos una letra minúscula');
-    }
-    if (!/[^a-zA-Z0-9]/.test(value)) {
-      throw new Error('La contraseña debe contener al menos un carácter especial');
-    }
-    if (/(\d)\1/.test(value)) {
-      throw new Error('La contraseña no puede contener números consecutivos iguales');
-    }
+    if (value.length < 8) throw new Error('La contraseña debe tener al menos 8 caracteres');
+    if (!/[A-Z]/.test(value)) throw new Error('La contraseña debe contener al menos una letra mayúscula');
+    if (!/[a-z]/.test(value)) throw new Error('La contraseña debe contener al menos una letra minúscula');
+    if (!/[^a-zA-Z0-9]/.test(value)) throw new Error('La contraseña debe contener al menos un carácter especial');
+    if (/(\d)\1/.test(value)) throw new Error('La contraseña no puede contener números consecutivos iguales');
     
-    // Verificar letras consecutivas en el alfabeto
     const lowerValue = value.toLowerCase();
     for (let i = 0; i < lowerValue.length - 1; i++) {
       const currentChar = lowerValue.charCodeAt(i);
       const nextChar = lowerValue.charCodeAt(i + 1);
-      
       if (currentChar >= 97 && currentChar <= 122 && 
           nextChar >= 97 && nextChar <= 122 &&
           Math.abs(nextChar - currentChar) === 1) {
         throw new Error('La contraseña no puede contener letras consecutivas en el alfabeto');
       }
     }
-    
     return true;
   })
 ], async (req, res) => {
@@ -309,11 +328,7 @@ app.post('/registerUser', [
   const { username, email, password } = req.body;
 
   try {
-    // Verificar nombre de usuario primero
-    const [userExists] = await pool.query(
-      'SELECT id_user FROM usuarios WHERE nombre = ?', 
-      [username]
-    );
+    const [userExists] = await pool.query('SELECT id_user FROM usuarios WHERE nombre = ?', [username]);
 
     if (userExists.length > 0) {
       return res.status(409).json({
@@ -322,12 +337,8 @@ app.post('/registerUser', [
       });
     }
 
-    // Verificar email después
     const encryptedEmail = encryptData(email);
-    const [emailExists] = await pool.query(
-      'SELECT id_user FROM usuarios WHERE correo = ?',
-      [encryptedEmail]
-    );
+    const [emailExists] = await pool.query('SELECT id_user FROM usuarios WHERE correo = ?', [encryptedEmail]);
 
     if (emailExists.length > 0) {
       return res.status(409).json({
@@ -336,7 +347,6 @@ app.post('/registerUser', [
       });
     }
 
-    // Crear usuario
     const hashedPassword = await bcrypt.hash(password, 10);
     await pool.query(
       'INSERT INTO usuarios (nombre, correo, contraseña, rol) VALUES (?, ?, ?, ?)',
@@ -393,7 +403,6 @@ app.post('/loginUser', [
           });
       }
 
-      // Generar código y enviar correo
       const verificationCode = generateVerificationCode();
       
       try {
@@ -411,7 +420,6 @@ app.post('/loginUser', [
           });
       }
 
-      // Crear token con código
       const token = jwt.sign(
           {
               userId: user.id_user,
@@ -422,6 +430,10 @@ app.post('/loginUser', [
           JWT_SECRET,
           { expiresIn: '15m' }
       );
+
+      // Guardar en sesión también por si se usa en web
+      req.session.userId = user.id_user;
+      req.session.email = email;
 
       res.json({
           success: true,
@@ -437,7 +449,6 @@ app.post('/loginUser', [
       });
   }
 });
-
 
 // Verificación de Código
 app.post('/verifyCode', [
@@ -458,7 +469,6 @@ app.post('/verifyCode', [
   try {
       const decoded = jwt.verify(token, JWT_SECRET);
       
-      // Verificar que el código coincida
       if (code !== decoded.verificationCode) {
           return res.status(401).json({ 
               success: false,
@@ -466,7 +476,6 @@ app.post('/verifyCode', [
           });
       }
 
-      // Crear nuevo token sin el código de verificación
       const accessToken = jwt.sign(
           {
               userId: decoded.userId,
@@ -477,7 +486,6 @@ app.post('/verifyCode', [
           { expiresIn: '24h' }
       );
 
-      // Obtener datos completos del usuario
       const [user] = await pool.query(
           'SELECT id_user, nombre, rol FROM usuarios WHERE id_user = ?',
           [decoded.userId]
@@ -487,13 +495,12 @@ app.post('/verifyCode', [
           return res.status(404).json({ error: 'Usuario no encontrado' });
       }
 
-      // Respuesta exitosa
       res.json({
           success: true,
           message: 'Verificación exitosa',
           token: accessToken,
           user: {
-              id: user[0].id_user,  // Asegúrate que esto está incluido
+              id: user[0].id_user,
               name: user[0].nombre,
               email: decoded.email,
               role: user[0].rol
@@ -550,10 +557,10 @@ app.post('/recoverPassword', [
             JWT_SECRET,
             { expiresIn: '1h' }
         );
-        // Aquí es donde va el código del resetLink:
-        const resetLink = `https://localhost/reset-password.html?token=${token}`;
         
-        // Enviar correo con el enlace
+        // Ajustado para HTTP local
+        const resetLink = `http://localhost:3000/reset-password.html?token=${token}`;
+        
         await transporter.sendMail({
             from: `"Soporte Biblioteca Digital" <${EMAIL_CONFIG.auth.user}>`,
             to: email,
@@ -904,6 +911,7 @@ app.get('/buscarLibrosCombinados', async (req, res) => {
     res.status(500).json({ error: 'Error en búsqueda combinada' });
   }
 });
+
 // Endpoint para búsqueda local
 app.get('/obtenerLibrosPorBusqueda', async (req, res) => {
   try {
@@ -1426,10 +1434,12 @@ app.use((err, req, res, next) => {
   });
 });
 
-
-
-https.createServer(sslOptions, app).listen(443, () => {
-  console.log('🚀 Servidor HTTPS corriendo en https://localhost');
+// ======================
+// Iniciar Servidor HTTP (Puerto 3000)
+// ======================
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(`🚀 Servidor HTTP corriendo en http://localhost:${PORT}`);
+  console.log(`📡 Accesible en tu red: http://192.168.1.75:${PORT}`);
   
   pool.getConnection()
     .then(conn => {
